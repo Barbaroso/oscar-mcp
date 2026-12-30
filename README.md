@@ -209,6 +209,20 @@ Responses carry their units and reference bands (AHI < 5 normal, 5–15 mild, 15
 ≥ 30 severe; 4 h/night compliance; 24 L/min large-leak threshold) so the assistant reads the
 numbers in context rather than guessing.
 
+### Timestamped therapy samples
+
+Use `get_therapy_series(night_date, profile=..., channels=...)` to compare PAP
+samples with another recording. Supply the evening date as YYYY-MM-DD. The
+window runs from local noon to the next noon. Optional `start_ms` and
+`end_ms` narrow the window in Unix milliseconds, excluding the end instant.
+Requests for `FlowRate` must span at most five minutes.
+
+Each enabled PAP session includes its summary-only flag, session slices
+(2 = mask on, 3 = mask off), event markers and available samples as
+`[timestamp_ms, value]`. The response includes units. PressureSet is the
+setpoint. Leak and LeakTotal are separate. Missing channels are omitted.
+Only uncompressed OSCAR 2 lists are supported.
+
 ## Resources: what the numbers mean
 
 Tools return values. Resources return the domain model needed to read those values

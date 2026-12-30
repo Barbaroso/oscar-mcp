@@ -237,6 +237,21 @@ def list_profiles() -> dict:
     return {"database": db.location.as_dict(), "profiles": profiles}
 
 
+@server.tool(annotations=READ_ONLY)
+def get_therapy_series(night_date: str, channels: list[str] | None = None,
+                       start_ms: int | None = None, end_ms: int | None = None,
+                       profile: str | None = None) -> dict:
+    """Local evening date YYYY-MM-DD. Enabled CPAP sessions, slices [start,end,status],
+    respiratory events [start,end,code], samples [time,value] in Unix ms. End exclusive.
+    PressureSet, Pressure, EPAP, IPAP, Leak, LeakTotal by default. Also RespRate,
+    TidalVolume, MinuteVent, FlowRate (max 5 min). Missing channels are omitted."""
+    from .series import night
+    db, pid = _resolve(profile)
+    if channels is None:
+        channels = ["PressureSet", "Pressure", "EPAP", "IPAP", "Leak", "LeakTotal"]
+    return night(db, pid, night_date, channels, start_ms, end_ms)
+
+
 @server.tool(
     description="Get the therapy devices recorded for a profile, including model and last import time.",
     annotations=READ_ONLY,
