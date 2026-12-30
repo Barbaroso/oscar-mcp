@@ -30,7 +30,7 @@ Once connected, questions like these work:
 
 ## Requirements
 
-- Python 3.10+
+- Python 3.11+
 - OSCAR 2.x, which stores data in `oscar.db`
   (OSCAR 1.x uses a different on-disk format and is not supported)
 
