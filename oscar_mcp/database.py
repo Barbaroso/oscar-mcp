@@ -6,7 +6,9 @@ import contextlib
 import datetime as dt
 import os
 import re
+import shutil
 import sqlite3
+import tempfile
 import threading
 import time
 from collections.abc import Iterator, Sequence
@@ -170,20 +172,54 @@ class OscarDatabase:
     @property
     def connection(self) -> sqlite3.Connection:
         """Return this thread's read-only connection, opening it on demand."""
-        con = getattr(self._local, "con", None)
-        if con is None:
-            uri = f"file:{self.location.db_path.as_posix()}?mode=ro"
-            con = sqlite3.connect(uri, uri=True, check_same_thread=False, timeout=10.0)
+        path = self.location.db_path.resolve()
+        if hasattr(self._local, "snapshot") and self._local.signature != self._signature(path):
+            self.close()
+        if getattr(self._local, "con", None) is None:
+            con = None
+            try:
+                con = sqlite3.connect(
+                    path.as_uri() + "?mode=ro", uri=True, check_same_thread=False, timeout=5
+                )
+                con.execute("SELECT count(*) FROM sqlite_schema").fetchone()
+            except sqlite3.OperationalError as exc:
+                if con is not None:
+                    con.close()
+                code = getattr(exc, "sqlite_errorcode", 0) & 255
+                if os.name != "posix" or code not in (sqlite3.SQLITE_CANTOPEN, sqlite3.SQLITE_READONLY):
+                    raise
+                # A sandbox cannot create SQLite WAL sidecars. Never open a live
+                # database as immutable. Copy only a stable, checkpointed file.
+                before = self._signature(path)
+                if any(before[1:]):
+                    raise RuntimeError("Close OSCAR after import before reading a snapshot") from exc
+                with tempfile.TemporaryDirectory() as tmp:
+                    copy = Path(tmp) / "snapshot.db"
+                    shutil.copyfile(path, copy)
+                    if before != self._signature(path):
+                        raise RuntimeError("OSCAR changed during snapshot. Retry after import.") from exc
+                    con = sqlite3.connect(copy.as_uri() + "?mode=ro&immutable=1", uri=True)
+                    # POSIX keeps the opened file alive after unlink.
+                self._local.snapshot = True
+                self._local.signature = before
             con.row_factory = sqlite3.Row
-            con.execute("PRAGMA busy_timeout = 5000")
+            con.execute("PRAGMA query_only=ON")
             self._local.con = con
-        return con
+        return self._local.con
+
+    @staticmethod
+    def _signature(path):
+        stat = path.stat()
+        return ((stat.st_ino, stat.st_mtime_ns, stat.st_size),
+                *(Path(str(path) + suffix).exists() for suffix in ("-wal", "-journal")))
 
     def close(self) -> None:
         con = getattr(self._local, "con", None)
         if con is not None:
             con.close()
             self._local.con = None
+        if hasattr(self._local, "snapshot"):
+            del self._local.snapshot
 
     @contextlib.contextmanager
     def _timebox(self, seconds: float) -> Iterator[None]:
