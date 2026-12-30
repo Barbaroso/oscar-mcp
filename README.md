@@ -64,6 +64,14 @@ Auto-detection runs only when you have not said where the data is. If `OSCAR_DAT
 but holds no `oscar.db`, the server refuses to start rather than searching on — a typo should
 not quietly open a backup, a second profile, or another household member's therapy data.
 
+### Read-only folders on macOS and Linux
+
+If SQLite cannot open the database because the client cannot create sidecar
+files, close OSCAR after importing. On POSIX systems the server can then
+read a private temporary copy of a stable database. This needs enough free
+space for a second copy. The server unlinks it after opening and refuses
+the fallback if a WAL or rollback journal is present.
+
 ## Connect it
 
 ### Claude Desktop
